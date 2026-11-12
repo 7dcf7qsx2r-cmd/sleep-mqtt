@@ -1,0 +1,32 @@
+auth/package.json
+  4c5b675c683fbb53 11
+auth/src/downlink.ts
+  4c5b675c683fbb53 107-123
+auth/src/ingest.test.ts
+  4c5b675c683fbb53 1-54
+auth/src/ingest.ts
+  4c5b675c683fbb53 1-62
+auth/src/index.ts
+  4c5b675c683fbb53 6-7,41-47,160-179
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.8.2",
+  "base_commit_sha": "43b7816226ad3332aacccb36caff1262130f075c",
+  "prompts": {
+    "4c5b675c683fbb53": {
+      "agent_id": {
+        "tool": "cursor",
+        "id": "9b8d194a-3b07-4f5a-b48c-7554b28d133f",
+        "model": "grok-4.7"
+      },
+      "human_author": "pengjun5437513 <pengjun@cvte.com>",
+      "messages": [],
+      "total_additions": 168,
+      "total_deletions": 7,
+      "accepted_lines": 163,
+      "overriden_lines": 0,
+      "messages_url": "https://gitai.gz.cvte.cn/cas/72332a43d87208be6a63f619c3fba1b162f6aa1b0cf093c8ef90c634430c4ca3"
+    }
+  }
+}
