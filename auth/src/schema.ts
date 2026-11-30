@@ -1,3 +1,5 @@
+import { IOT_MONITOR_MIGRATION_STATEMENTS } from "./monitorSchema.js";
+
 /** Keep in sync with sleep-api/src/db/iotSchema.ts */
 export const IOT_MIGRATION_STATEMENTS = [
   `CREATE TABLE IF NOT EXISTS iot_products (
@@ -92,4 +94,5 @@ export const IOT_MIGRATION_STATEMENTS = [
     computed_at TIMESTAMPTZ NOT NULL DEFAULT NOW(),
     PRIMARY KEY (sn, night_date)
   )`,
+  ...IOT_MONITOR_MIGRATION_STATEMENTS,
 ];

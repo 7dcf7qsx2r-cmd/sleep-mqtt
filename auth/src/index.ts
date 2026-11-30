@@ -204,6 +204,7 @@ serve({ fetch: app.fetch, port, hostname: "0.0.0.0" }, () => {
 
 void (async () => {
   if (embedBroker) {
+    const brokerStartedAt = new Date().toISOString();
     await startEmbeddedBroker({
       store,
       bridgeSecret,
@@ -213,7 +214,7 @@ void (async () => {
         ? { port: tlsPort, certPath: tlsCert, keyPath: tlsKey }
         : undefined,
     });
-    attachDownlinkPublisher(startBridge(store, `mqtt://127.0.0.1:${brokerPort}`, bridgeSecret));
+    attachDownlinkPublisher(startBridge(store, `mqtt://127.0.0.1:${brokerPort}`, bridgeSecret, brokerStartedAt));
     console.log("[auth] embedded broker mode (no EMQX)");
     return;
   }

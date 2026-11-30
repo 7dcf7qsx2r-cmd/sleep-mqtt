@@ -3,11 +3,13 @@ import { createServer as createTlsServer, type Server as TlsServer } from "node:
 import { readFileSync } from "node:fs";
 import aedesModule from "aedes";
 import { decideAcl, decideAuth } from "./access.js";
+import { parseConnectIdentity } from "./policy.js";
 import type { Store } from "./store.js";
 
 type AedesHandle = (stream: unknown) => void;
 type AedesBroker = {
   handle: AedesHandle;
+  on(event: "clientReady" | "clientDisconnect", listener: (client: { id: string; user?: string }) => void): void;
   close?: (cb?: (err?: Error | null) => void) => void;
 };
 
@@ -57,7 +59,7 @@ export async function startEmbeddedBroker(input: {
     authenticate(
       client: { id: string; user?: string },
       username: string | undefined,
-      password: Buffer | undefined,
+      password: Buffer | Uint8Array | undefined,
       done: (err: Error | null, success?: boolean) => void,
     ) {
       void decideAuth(input.store, {
@@ -109,6 +111,21 @@ export async function startEmbeddedBroker(input: {
         done(null, result.result === "allow" ? sub : null);
       }).catch(() => done(null, null));
     },
+  });
+
+  const ready = new WeakSet<object>();
+  function track(client: { id: string; user?: string }, connected: boolean) {
+    const identity = parseConnectIdentity(client.id, client.user ?? "");
+    if (!identity) return;
+    void input.store.recordBrokerConnection?.(identity, new Date().toISOString(), connected)
+      .catch((err: Error) => console.warn("[broker] connection tracking failed", err.message));
+  }
+  aedes.on("clientReady", (client) => {
+    ready.add(client);
+    track(client, true);
+  });
+  aedes.on("clientDisconnect", (client) => {
+    if (ready.delete(client)) track(client, false);
   });
 
   const listenHost = input.listenHost ?? "0.0.0.0";

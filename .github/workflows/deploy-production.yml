@@ -45,7 +45,15 @@ jobs:
         with:
           ssh-private-key: ${{ secrets.SERVER_SSH_KEY }}
 
-      - name: Render .env
+      - name: Check server configuration
+        id: server_config
+        run: |
+          needs_bootstrap=$(ssh -o StrictHostKeyChecking=accept-new -p "$SERVER_PORT" "${SERVER_USER}@${SERVER_HOST}" \
+            "mkdir -p '${REMOTE_DIR}'; if test -s '${REMOTE_DIR}/.env'; then echo false; else echo true; fi")
+          echo "needs_bootstrap=$needs_bootstrap" >> "$GITHUB_OUTPUT"
+
+      - name: Render initial .env
+        if: steps.server_config.outputs.needs_bootstrap == 'true'
         env:
           ADMIN_TOKEN: ${{ secrets.ADMIN_TOKEN }}
           BRIDGE_SECRET: ${{ secrets.BRIDGE_SECRET }}
@@ -68,12 +76,16 @@ jobs:
             --exclude node_modules \
             --exclude data \
             --exclude .env \
+            --exclude '.env.deploy*' \
             --exclude dist \
             --exclude .git \
             --exclude auth/node_modules \
             -e "ssh -o StrictHostKeyChecking=no -p ${SERVER_PORT}" \
             ./ "${SERVER_USER}@${SERVER_HOST}:${REMOTE_DIR}/"
-          scp -P "$SERVER_PORT" -o StrictHostKeyChecking=no .env.deploy "${SERVER_USER}@${SERVER_HOST}:${REMOTE_DIR}/.env"
+          if [[ "${{ steps.server_config.outputs.needs_bootstrap }}" == "true" ]]; then
+            ssh -o StrictHostKeyChecking=accept-new -p "$SERVER_PORT" "${SERVER_USER}@${SERVER_HOST}" \
+              "set -e; umask 077; tmp=\$(mktemp '${REMOTE_DIR}/.env.deploy.XXXXXX'); cat > \"\$tmp\"; if ! test -s '${REMOTE_DIR}/.env'; then mv \"\$tmp\" '${REMOTE_DIR}/.env'; else rm -f \"\$tmp\"; fi" < .env.deploy
+          fi
 
       - name: Deploy on server
         run: |

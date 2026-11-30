@@ -202,8 +202,8 @@ export class PgStore implements Store {
     if (!isValidSn(id)) throw new Error(`invalid sn: ${id}`);
     try {
       const { rows } = await this.pool.query<DeviceRow>(
-        `INSERT INTO iot_devices (sn, product_key, device_secret, status)
-         VALUES ($1, $2, $3, 'active')
+        `INSERT INTO iot_devices (sn, product_key, device_secret, status, is_test)
+         VALUES ($1, $2, $3, 'active', $1 = 'SIM-CISIP-0001')
          RETURNING sn, product_key, device_secret, status, last_seen_at, created_at`,
         [id, productKey, randomBytes(16).toString("hex")],
       );
@@ -230,8 +230,8 @@ export class PgStore implements Store {
       throw new Error(`sn already registered to ${existing.productKey}`);
     }
     const { rows } = await this.pool.query<DeviceRow>(
-      `INSERT INTO iot_devices (sn, product_key, device_secret, status)
-       VALUES ($1, $2, $3, 'active')
+      `INSERT INTO iot_devices (sn, product_key, device_secret, status, is_test)
+       VALUES ($1, $2, $3, 'active', $1 = 'SIM-CISIP-0001')
        ON CONFLICT (sn) DO UPDATE SET
          device_secret = EXCLUDED.device_secret,
          status = 'active'
@@ -257,8 +257,8 @@ export class PgStore implements Store {
       [input.productKey, input.productName],
     );
     const { rows } = await this.pool.query<DeviceRow>(
-      `INSERT INTO iot_devices (sn, product_key, device_secret, status)
-       VALUES ($1, $2, $3, 'active')
+      `INSERT INTO iot_devices (sn, product_key, device_secret, status, is_test)
+       VALUES ($1, $2, $3, 'active', $1 = 'SIM-CISIP-0001')
        ON CONFLICT (sn) DO UPDATE SET
          product_key = EXCLUDED.product_key,
          device_secret = EXCLUDED.device_secret,
@@ -270,44 +270,76 @@ export class PgStore implements Store {
     return mapDevice(rows[0]!);
   }
 
+  async recordBrokerConnection(device: { productKey: string; sn: string }, at: string, connected: boolean): Promise<void> {
+    await this.pool.query(
+      `INSERT INTO iot_monitor_state AS s (sn, first_connected_at, connection_at, connected)
+       SELECT sn, CASE WHEN $4::boolean THEN $3::timestamptz END, $3, $4
+       FROM iot_devices WHERE sn = $1 AND product_key = $2
+       ON CONFLICT (sn) DO UPDATE SET
+         first_connected_at = LEAST(s.first_connected_at, EXCLUDED.first_connected_at),
+         connection_at = GREATEST(s.connection_at, EXCLUDED.connection_at),
+         connected = CASE WHEN EXCLUDED.connection_at >= COALESCE(s.connection_at, '-infinity')
+                          THEN EXCLUDED.connected ELSE s.connected END,
+         occupancy_since = CASE WHEN NOT EXCLUDED.connected AND EXCLUDED.connection_at >= s.occupancy_at
+                                THEN NULL ELSE s.occupancy_since END`,
+      [device.sn, device.productKey, at, connected],
+    );
+  }
+
+  async recordBridgeHeartbeat(observedSince: string, brokerStartedAt?: string): Promise<void> {
+    await this.pool.query(
+      `INSERT INTO iot_monitor_ingest AS h (id, heartbeat_at, continuous_since, broker_started_at)
+       VALUES (1, clock_timestamp(), $1, $2)
+       ON CONFLICT (id) DO UPDATE SET
+         heartbeat_at = EXCLUDED.heartbeat_at,
+         continuous_since = CASE WHEN EXCLUDED.heartbeat_at - h.heartbeat_at > INTERVAL '20 seconds'
+                                 THEN GREATEST(EXCLUDED.continuous_since, EXCLUDED.heartbeat_at)
+                                 ELSE GREATEST(h.continuous_since, EXCLUDED.continuous_since) END,
+         broker_started_at = EXCLUDED.broker_started_at`,
+      [observedSince, brokerStartedAt ?? null],
+    );
+  }
+
   async appendMessage(msg: Omit<IngestMessage, "id" | "receivedAt"> & {
     id?: string;
     receivedAt?: string;
   }): Promise<IngestMessage> {
     const sn = normalizeSn(msg.sn);
-    const receivedAt = msg.receivedAt ?? new Date().toISOString();
     const raw = toJsonb(msg.payload);
     const { rows } = await this.pool.query<{ id: string; received_at: Date }>(
-      `INSERT INTO iot_messages (product_key, sn, topic, raw_json, received_at)
-       VALUES ($1, $2, $3, $4::jsonb, $5::timestamptz)
-       RETURNING id::text, received_at`,
-      [msg.productKey, sn, msg.topic, raw, receivedAt],
+      `WITH device_lock AS MATERIALIZED (
+         SELECT pg_advisory_xact_lock(7124, hashtext($2))
+       ), saved AS (
+         INSERT INTO iot_messages (product_key, sn, topic, raw_json, received_at)
+         SELECT $1, $2, $3, $4::jsonb, COALESCE($5::timestamptz, clock_timestamp()) FROM device_lock
+         RETURNING id, product_key, sn, topic, raw_json, received_at
+       ), latest AS (
+         INSERT INTO iot_messages_latest AS l (sn, topic, product_key, raw_json, received_at)
+         SELECT sn, topic, product_key, raw_json, received_at FROM saved
+         ON CONFLICT (sn, topic) DO UPDATE SET product_key = EXCLUDED.product_key,
+           raw_json = EXCLUDED.raw_json, received_at = EXCLUDED.received_at
+         WHERE l.received_at <= EXCLUDED.received_at
+       ), seen AS (
+         UPDATE iot_devices d SET last_seen_at = GREATEST(d.last_seen_at, s.received_at)
+         FROM saved s WHERE d.sn = s.sn
+       )
+       SELECT id::text, received_at FROM saved`,
+      [msg.productKey, sn, msg.topic, raw, msg.receivedAt ?? null],
     );
-    await this.pool.query(
-      `INSERT INTO iot_messages_latest (sn, topic, product_key, raw_json, received_at)
-       VALUES ($1, $2, $3, $4::jsonb, $5::timestamptz)
-       ON CONFLICT (sn, topic) DO UPDATE SET
-         product_key = EXCLUDED.product_key,
-         raw_json = EXCLUDED.raw_json,
-         received_at = EXCLUDED.received_at`,
-      [sn, msg.topic, msg.productKey, raw, receivedAt],
-    );
-    await this.pool.query(
-      `UPDATE iot_devices SET last_seen_at = $2::timestamptz WHERE sn = $1`,
-      [sn, receivedAt],
-    );
+    const receivedAt = rows[0]!.received_at.toISOString();
     const cached = this.deviceCache.get(sn);
     if (cached?.device) {
-      cached.device.lastSeenAt = receivedAt;
+      cached.device.lastSeenAt = !cached.device.lastSeenAt || receivedAt > cached.device.lastSeenAt
+        ? receivedAt : cached.device.lastSeenAt;
       cached.at = Date.now();
     }
     return {
-      id: rows[0]?.id ?? randomBytes(8).toString("hex"),
+      id: rows[0]!.id,
       productKey: msg.productKey,
       sn,
       topic: msg.topic,
       payload: msg.payload,
-      receivedAt: rows[0]?.received_at.toISOString() ?? receivedAt,
+      receivedAt,
     };
   }
 

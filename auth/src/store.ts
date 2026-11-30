@@ -50,6 +50,8 @@ export interface Store {
     receivedAt?: string;
   }): Promise<IngestMessage>;
   listMessages(sn?: string): Promise<IngestMessage[]>;
+  recordBrokerConnection?(device: { productKey: string; sn: string }, at: string, connected: boolean): Promise<void>;
+  recordBridgeHeartbeat?(observedSince: string, brokerStartedAt?: string): Promise<void>;
   close?(): Promise<void>;
 }
 
