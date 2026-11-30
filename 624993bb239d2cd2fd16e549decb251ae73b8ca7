@@ -1,0 +1,37 @@
+auth/src/index.ts
+  0a716f8840af18bc 207,217
+auth/src/broker.ts
+  0a716f8840af18bc 6,12,62,116-128
+auth/src/monitorSchema.ts
+  0a716f8840af18bc 1-120
+auth/src/bridge.ts
+  0a716f8840af18bc 13,22-35,37,39-46,49,60-61,66-69
+auth/src/pgStore.ts
+  0a716f8840af18bc 205-206,233-234,260-261,273-302,310-327,329,332-333,337,342
+auth/src/schema.ts
+  0a716f8840af18bc 1-2,97
+.github/workflows/deploy-production.yml
+  0a716f8840af18bc 48-56,79,85-88
+auth/src/store.ts
+  0a716f8840af18bc 53-54
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.8.6",
+  "base_commit_sha": "624993bb239d2cd2fd16e549decb251ae73b8ca7",
+  "prompts": {
+    "0a716f8840af18bc": {
+      "agent_id": {
+        "tool": "claude",
+        "id": "rollout-2026-11-23T18-04-58-01a1d39f-ea4c-7b52-ab74-41d78e062092_01a207dd-af08-76f0-8a9c-771110acd80d",
+        "model": "unknown"
+      },
+      "human_author": "pengjun5437513 <pengjun@cvte.com>",
+      "messages": [],
+      "total_additions": 259,
+      "total_deletions": 46,
+      "accepted_lines": 249,
+      "overriden_lines": 0
+    }
+  }
+}
