@@ -1,0 +1,32 @@
+auth/src/broker.ts
+  0a716f8840af18bc 23,117,121-128,132-133,138,145-148,152-169
+auth/src/index.ts
+  0a716f8840af18bc 165-174
+auth/src/ingest.ts
+  0a716f8840af18bc 32-34,39-42
+auth/src/ingest.test.ts
+  0a716f8840af18bc 34-41
+auth/src/broker.test.ts
+  0a716f8840af18bc 36
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.9.5",
+  "base_commit_sha": "ba14eefd2154dee3d955f1b6d72546d9dcc483f6",
+  "prompts": {
+    "0a716f8840af18bc": {
+      "agent_id": {
+        "tool": "claude",
+        "id": "rollout-2026-11-23T18-04-58-01a1d39f-ea4c-7b52-ab74-41d78e062092_01a207dd-af08-76f0-8a9c-771110acd80d",
+        "model": "unknown"
+      },
+      "human_author": "pengjun5437513 <pengjun@cvte.com>",
+      "messages": [],
+      "total_additions": 63,
+      "total_deletions": 37,
+      "accepted_lines": 63,
+      "overriden_lines": 0,
+      "messages_url": "https://gitai.gz.cvte.cn/cas/aae3a32c8a0139841aab70000311321ba0713ef30cf6d375f569a4b3afcf60da"
+    }
+  }
+}
