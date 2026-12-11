@@ -20,6 +20,7 @@ function createAedes(options: Record<string, unknown>): AedesBroker {
 
 export interface BrokerTlsOptions {
   port: number;
+  host?: string;
   certPath: string;
   keyPath: string;
 }
@@ -113,52 +114,57 @@ export async function startEmbeddedBroker(input: {
     },
   });
 
-  const ready = new WeakSet<object>();
+  const ready = new Map<string, object>();
   function track(client: { id: string; user?: string }, connected: boolean) {
     const identity = parseConnectIdentity(client.id, client.user ?? "");
     if (!identity) return;
+    // #4 A late disconnect from a replaced session must not mark the new session offline.
+    const key = `${identity.productKey}/${identity.sn}`;
+    if (connected) {
+      ready.set(key, client);
+    } else {
+      if (ready.get(key) !== client) return;
+      ready.delete(key);
+    }
     void input.store.recordBrokerConnection?.(identity, new Date().toISOString(), connected)
       .catch((err: Error) => console.warn("[broker] connection tracking failed", err.message));
   }
-  aedes.on("clientReady", (client) => {
-    ready.add(client);
-    track(client, true);
-  });
-  aedes.on("clientDisconnect", (client) => {
-    if (ready.delete(client)) track(client, false);
-  });
+  aedes.on("clientReady", (client) => track(client, true));
+  aedes.on("clientDisconnect", (client) => track(client, false));
 
   const listenHost = input.listenHost ?? "0.0.0.0";
   const server = createServer(aedes.handle);
-  await listen(server, input.port, listenHost);
-  console.log(`[broker] MQTT plaintext on ${listenHost}:${input.port}`);
-
   let tlsServer: TlsServer | undefined;
-  if (input.tls) {
-    tlsServer = createTlsServer({
-      cert: readFileSync(input.tls.certPath),
-      key: readFileSync(input.tls.keyPath),
-    }, aedes.handle);
-    await listen(tlsServer, input.tls.port, "0.0.0.0");
-    console.log(`[broker] MQTTS on 0.0.0.0:${input.tls.port}`);
-  }
-
-  return {
+  const embedded: EmbeddedBroker = {
     aedes,
     server,
-    tlsServer,
     async close() {
       await Promise.all([
         closeServer(server),
         tlsServer ? closeServer(tlsServer) : Promise.resolve(),
+        new Promise<void>((resolve) => {
+          if (typeof aedes.close !== "function") resolve();
+          else aedes.close(() => resolve());
+        }),
       ]);
-      await new Promise<void>((resolve) => {
-        if (typeof aedes.close !== "function") {
-          resolve();
-          return;
-        }
-        aedes.close(() => resolve());
-      });
     },
   };
+  try {
+    await listen(server, input.port, listenHost);
+    console.log(`[broker] MQTT plaintext on ${listenHost}:${input.port}`);
+    if (input.tls) {
+      tlsServer = createTlsServer({
+        cert: readFileSync(input.tls.certPath),
+        key: readFileSync(input.tls.keyPath),
+      }, aedes.handle);
+      const tlsHost = input.tls.host ?? "0.0.0.0";
+      await listen(tlsServer, input.tls.port, tlsHost);
+      console.log(`[broker] MQTTS on ${tlsHost}:${input.tls.port}`);
+      embedded.tlsServer = tlsServer;
+    }
+    return embedded;
+  } catch (error) {
+    await embedded.close();
+    throw error;
+  }
 }

@@ -29,9 +29,17 @@ export function parseIngestBody(body: unknown): DeviceReport {
   if (!/^[a-zA-Z0-9_]{2,64}$/.test(productKey)) throw new IngestError("productKey 无效");
   if (!isValidSn(sn)) throw new IngestError("sn 无效");
   const prefix = `/sys/${productKey}/${sn}/thing/`;
-  if (!topic.startsWith(prefix)) throw new IngestError("topic 与设备不匹配");
+  if (!topic.startsWith(prefix) && !isVendorTelemetryTopic(productKey, sn, topic)) {
+    throw new IngestError("topic 与设备不匹配");
+  }
   if (raw.payload === undefined) throw new IngestError("payload 必填");
   return { productKey, productName, sn, topic, payload: raw.payload };
+}
+
+export function isVendorTelemetryTopic(productKey: string, sn: string, topic: string) {
+  return productKey === BR_MATTRESS_PRODUCT_KEY
+    && (topic === `/sys/${productKey}/${sn}/up/telemetry/side_1`
+      || topic === `/sys/${productKey}/${sn}/up/telemetry/side_2`);
 }
 
 /** 登记产品与设备，并把厂家原文写入平台消息。设备已属于别的产品时拒绝。 */

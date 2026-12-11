@@ -162,12 +162,16 @@ app.post("/v1/ingest", async (c) => {
   const body = await c.req.json().catch(() => null);
   try {
     const report = await acceptDeviceReport(store, body);
-    let published = true;
-    try {
-      await publishMqttMessage({ topic: report.topic, payload: report.payload });
-    } catch (err) {
-      published = false;
-      console.warn("[ingest] broker publish failed", err instanceof Error ? err.message : err);
+    // #3 The bridge subscribing to this topic would store the HTTP mirror a second time.
+    // The monitoring platform reads the stored copy directly.
+    let published = false;
+    if (report.productKey !== BR_MATTRESS_PRODUCT_KEY) {
+      try {
+        await publishMqttMessage({ topic: report.topic, payload: report.payload });
+        published = true;
+      } catch (err) {
+        console.warn("[ingest] broker publish failed", err instanceof Error ? err.message : err);
+      }
     }
     console.log("[ingest] stored", report.topic);
     return c.json({ ok: true, sn: report.sn, topic: report.topic, published });

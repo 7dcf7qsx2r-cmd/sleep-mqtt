@@ -31,6 +31,14 @@ test("parseIngestBody keeps the vendor payload and checks the topic", () => {
   );
 });
 
+test("vendor realtime mirrors have separate bed-side topics", () => {
+  const topic = "/sys/br_mattress/OMTY26011605/up/telemetry/side_2";
+  const body = { productKey: "br_mattress", sn: "OMTY26011605", topic, payload: sample };
+  assert.equal(parseIngestBody(body).topic, topic);
+  assert.throws(() => parseIngestBody({ ...body, topic: topic.replace("side_2", "side_3") }), /topic/);
+  assert.throws(() => parseIngestBody({ ...body, topic: topic.replace("OMTY26011605", "OMTY26011606") }), /topic/);
+});
+
 test("acceptDeviceReport registers the mattress and stores the vendor json", async () => {
   const dir = mkdtempSync(join(tmpdir(), "sleep-mqtt-ingest-"));
   const store = new FileStore(join(dir, "store.json"));

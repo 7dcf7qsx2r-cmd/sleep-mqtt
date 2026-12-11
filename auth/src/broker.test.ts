@@ -33,7 +33,7 @@ test("mqtts broker accepts tls connect and publish", async () => {
     bridgeSecret: "bridge",
     port: 0,
     listenHost: "127.0.0.1",
-    tls: { port: 0, certPath: cert, keyPath: key },
+    tls: { port: 0, host: "127.0.0.1", certPath: cert, keyPath: key },
   });
   const tlsPort = (broker.tlsServer!.address() as AddressInfo).port;
 
